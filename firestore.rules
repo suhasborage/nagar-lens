@@ -1,0 +1,237 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, minItems, maxItems, maxItemLen) {
+      return listVal is list
+        && listVal.size() >= minItems
+        && listVal.size() <= maxItems
+        && (
+          listVal.size() == 0
+          || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= maxItemLen)
+        );
+    }
+
+    function isValidCoordinates(coords) {
+      return coords == null
+        || (
+          coords is map
+          && coords.keys().hasAll(['lat', 'lng'])
+          && coords.keys().hasOnly(['lat', 'lng', 'accuracyMeters'])
+          && coords.lat is number
+          && coords.lat >= -90
+          && coords.lat <= 90
+          && coords.lng is number
+          && coords.lng >= -180
+          && coords.lng <= 180
+          && (
+            !('accuracyMeters' in coords)
+            || (coords.accuracyMeters is number && coords.accuracyMeters >= 0 && coords.accuracyMeters <= 50000)
+          )
+        );
+    }
+
+    function isValidComplaintTranslations(translations) {
+      return translations is map
+        && translations.keys().hasAll(['en', 'mr', 'hi'])
+        && translations.keys().hasOnly(['en', 'mr', 'hi'])
+        && translations.en is string && translations.en.size() <= 2500
+        && translations.mr is string && translations.mr.size() <= 2500
+        && translations.hi is string && translations.hi.size() <= 2500;
+    }
+
+    function isValidIssue(item) {
+      return item is map
+        && item.keys().hasAll([
+          'title',
+          'category',
+          'evidence',
+          'possible_impact',
+          'affected_users',
+          'priority',
+          'priority_reason',
+          'uncertainty',
+          'suggested_department_category'
+        ])
+        && item.keys().hasOnly([
+          'title',
+          'category',
+          'evidence',
+          'possible_impact',
+          'affected_users',
+          'priority',
+          'priority_reason',
+          'uncertainty',
+          'suggested_department_category'
+        ])
+        && isValidString(item.title, 3, 140)
+        && item.category in [
+          'road_surface',
+          'footpath_sidewalk',
+          'drainage_waterlogging',
+          'waste_sanitation',
+          'street_lighting',
+          'accessibility_barrier',
+          'public_utility_hazard',
+          'traffic_signage',
+          'encroachment_obstruction',
+          'other'
+        ]
+        && isValidString(item.evidence, 5, 450)
+        && isValidString(item.possible_impact, 5, 450)
+        && isValidStringList(item.affected_users, 1, 6, 80)
+        && item.priority in ['low', 'medium', 'high', 'urgent']
+        && isValidString(item.priority_reason, 5, 320)
+        && isValidString(item.uncertainty, 5, 360)
+        && isValidString(item.suggested_department_category, 3, 160);
+    }
+
+    function isValidIssuesList(issues) {
+      return issues is list
+        && issues.size() <= 5
+        && (issues.size() < 1 || isValidIssue(issues[0]))
+        && (issues.size() < 2 || isValidIssue(issues[1]))
+        && (issues.size() < 3 || isValidIssue(issues[2]))
+        && (issues.size() < 4 || isValidIssue(issues[3]))
+        && (issues.size() < 5 || isValidIssue(issues[4]));
+    }
+
+    // Pillar 2: Validation Blueprint for SavedReport (called on BOTH create and update)
+    function isValidSavedReport(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'requestId',
+          'model',
+          'mode',
+          'language',
+          'locality',
+          'coordinates',
+          'status',
+          'statusSummary',
+          'observations',
+          'userClaims',
+          'audioClaims',
+          'audioSummary',
+          'issues',
+          'nextSteps',
+          'complaintTranslations',
+          'localStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'requestId',
+          'model',
+          'mode',
+          'language',
+          'locality',
+          'coordinates',
+          'status',
+          'statusSummary',
+          'observations',
+          'userClaims',
+          'audioClaims',
+          'audioSummary',
+          'issues',
+          'nextSteps',
+          'complaintTranslations',
+          'localStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.requestId)
+        && isValidString(data.model, 2, 80)
+        && data.mode in ['civic_issue', 'accessibility']
+        && data.language in ['en', 'mr', 'hi']
+        && data.locality is string && data.locality.size() <= 200
+        && isValidCoordinates(data.coordinates)
+        && data.status in ['issue_found', 'no_issue', 'insufficient_evidence']
+        && isValidString(data.statusSummary, 5, 450)
+        && isValidStringList(data.observations, 1, 8, 300)
+        && isValidStringList(data.userClaims, 0, 6, 300)
+        && isValidStringList(data.audioClaims, 0, 6, 300)
+        && (data.audioSummary == null || isValidString(data.audioSummary, 1, 350))
+        && isValidIssuesList(data.issues)
+        && (data.status == 'issue_found' || data.issues.size() == 0)
+        && isValidStringList(data.nextSteps, 0, 6, 260)
+        && isValidComplaintTranslations(data.complaintTranslations)
+        && data.localStatus in ['draft', 'reviewed', 'shared', 'resolved_by_user']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Owner-Scoped Saved Reports Collection ---
+    match /reports/{reportId} {
+      // Single-document read strictly isolated to verified owner with ID hardening
+      allow get: if isVerifiedUser()
+        && isValidId(reportId)
+        && existing().ownerId == request.auth.uid;
+
+      // Pillar 8: Query Enforcer (no isValidId on list; explicitly checks existing().ownerId)
+      allow list: if isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      // Strict create: verified owner, valid ID, blueprint valid, server timestamps required
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidSavedReport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: blueprint first, immutable fields enforced, terminal state locked
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidSavedReport(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().localStatus != 'resolved_by_user'
+        && (
+          // Action: Update local tracking label
+          incoming().diff(existing()).affectedKeys().hasOnly(['localStatus', 'updatedAt'])
+          ||
+          // Action: Save edited multilingual complaint text and preferred language
+          incoming().diff(existing()).affectedKeys().hasOnly(['complaintTranslations', 'language', 'localStatus', 'updatedAt'])
+        );
+
+      // Owner-only delete with ID hardening
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

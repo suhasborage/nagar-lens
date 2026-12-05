@@ -385,7 +385,7 @@ export function IntakeWorkspace({
               type="button"
               onClick={() => onModeChange('civic_issue')}
               aria-pressed={mode === 'civic_issue'}
-              className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 mode === 'civic_issue'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -397,7 +397,7 @@ export function IntakeWorkspace({
               type="button"
               onClick={() => onModeChange('accessibility')}
               aria-pressed={mode === 'accessibility'}
-              className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 mode === 'accessibility'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -423,7 +423,7 @@ export function IntakeWorkspace({
                   lang={meta.htmlLang}
                   onClick={() => onLanguageChange(code)}
                   aria-pressed={active}
-                  className={`min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-white text-blue-800 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -463,7 +463,7 @@ export function IntakeWorkspace({
                     setImageError(null);
                   }}
                   disabled={isAnalyzing}
-                  className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[44px] px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Remove</span>
@@ -475,6 +475,7 @@ export function IntakeWorkspace({
               ref={fileInputRef}
               id="civic-photo-input"
               type="file"
+              aria-label="Choose or capture civic evidence photo"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleFileSelect}
               disabled={isAnalyzing || isProcessingImage}
@@ -536,7 +537,7 @@ export function IntakeWorkspace({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isAnalyzing || isProcessingImage}
-                  className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 transition-colors"
                 >
                   <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Replace photo</span>
@@ -559,7 +560,7 @@ export function IntakeWorkspace({
                   type="button"
                   onClick={() => handleLoadSample('issue')}
                   disabled={isAnalyzing || isProcessingImage}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[44px] px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
                 >
                   Damaged footpath sample
                 </button>
@@ -567,7 +568,7 @@ export function IntakeWorkspace({
                   type="button"
                   onClick={() => handleLoadSample('normal')}
                   disabled={isAnalyzing || isProcessingImage}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[44px] px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
                 >
                   Clean walkway sample
                 </button>
@@ -646,7 +647,7 @@ export function IntakeWorkspace({
                     type="button"
                     onClick={handleRemoveAudio}
                     disabled={isAnalyzing || isRecording}
-                    className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap disabled:opacity-50"
+                      className="min-h-[44px] px-2.5 py-1 text-xs font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Remove</span>
@@ -658,6 +659,7 @@ export function IntakeWorkspace({
                 ref={audioFileInputRef}
                 id="civic-audio-input"
                 type="file"
+                aria-label="Upload audio voice note"
                 accept="audio/webm,audio/mp4,audio/mpeg,audio/wav,audio/ogg,audio/aac,audio/flac,audio/x-m4a,.webm,.m4a,.mp3,.wav,.ogg,.aac,.flac"
                 onChange={handleAudioFileUpload}
                 disabled={isAnalyzing || isRecording || isProcessingAudio}
@@ -785,7 +787,7 @@ export function IntakeWorkspace({
                         setGeoStatus('Coordinates cleared.');
                       }}
                       aria-label="Clear coordinates"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-500 hover:text-red-700 rounded-lg"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-red-700 rounded-lg"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>

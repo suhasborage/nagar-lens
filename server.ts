@@ -3,40 +3,63 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ApiErrorResponse, HealthResponse } from './src/shared/types.ts';
-import { SERVER_CONFIG } from './src/server/config.ts';
 import {
+  AuthorityLookupRequestSchema,
+} from './src/shared/types.ts';
+import type {
+  ApiErrorResponse,
+  AuthorityLookupResponse,
+  HealthResponse,
+} from './src/shared/types.ts';
+import { getGenericDepartmentMapping } from './src/shared/departmentMapping.ts';
+import { CATEGORY_LABELS } from './src/shared/i18n.ts';
+import { SERVER_CONFIG } from './src/server/config.ts';
+import { GeminiAdapterError, runGroundedAuthorityLookup } from './src/server/geminiAdapter.ts';
+import {
+  ConcurrencyGuard,
+  SlidingWindowRateLimiter,
   concurrencyGuard,
   createRequestId,
   extractClientKey,
   rateLimiter,
+  sanitizeUntrustedText,
 } from './src/server/guardrails.ts';
 import { OrchestratorError, runCivicOrchestrator } from './src/server/orchestrator.ts';
 
+const authorityLookupRateLimiter = new SlidingWindowRateLimiter();
+const authorityLookupConcurrencyGuard = new ConcurrencyGuard();
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function parseUrlHost(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    return new URL(rawUrl).host;
+  } catch {
+    return undefined;
+  }
+}
 
 function isAllowedOrigin(req: Request): boolean {
   const origin = req.headers.origin;
   if (!origin) return true; // Same-origin navigations or direct server-to-server checks
 
-  try {
-    const originHost = new URL(origin).host;
-    const forwardedHost =
-      typeof req.headers['x-forwarded-host'] === 'string'
-        ? req.headers['x-forwarded-host'].split(',')[0].trim()
-        : undefined;
-    const hostHeader = req.headers.host;
-    const appUrlHost = process.env.APP_URL ? new URL(process.env.APP_URL).host : undefined;
+  const originHost = parseUrlHost(origin);
+  if (!originHost) return false;
 
-    return (
-      originHost === hostHeader ||
-      (Boolean(forwardedHost) && originHost === forwardedHost) ||
-      (Boolean(appUrlHost) && originHost === appUrlHost)
-    );
-  } catch {
-    return false;
-  }
+  const forwardedHost =
+    typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim()
+      : undefined;
+  const hostHeader = req.headers.host;
+  const appUrlHost = parseUrlHost(process.env.APP_URL);
+
+  return (
+    originHost === hostHeader ||
+    (Boolean(forwardedHost) && originHost === forwardedHost) ||
+    (Boolean(appUrlHost) && originHost === appUrlHost)
+  );
 }
 
 export async function createApp(): Promise<express.Express> {
@@ -71,21 +94,22 @@ export async function createApp(): Promise<express.Express> {
     next();
   });
 
-  app.use('/api', express.json({ limit: SERVER_CONFIG.jsonBodyLimit }));
+  const analyzeJsonParser = express.json({ limit: SERVER_CONFIG.jsonBodyLimit });
+  const lightweightJsonParser = express.json({ limit: '16kb' });
 
   app.get('/api/health', (_req, res) => {
     const payload: HealthResponse = {
       status: 'ok',
       model: SERVER_CONFIG.geminiModel,
-      release: 'R0+C',
+      release: 'R0+C+D+E+F',
       capabilities: {
         imageTextAnalysis: true,
         nativeAudioAnalysis: true,
         structuredValidation: true,
         clarificationTurnLimit: SERVER_CONFIG.maxClarificationTurns,
         schemaRepairLimit: SERVER_CONFIG.maxSchemaRepairs,
-        authAndFirestore: 'planned_checkpoint_d',
-        insightsAndMaps: 'planned_checkpoint_e',
+        authAndFirestore: 'enabled_client_sdk_owner_rules',
+        insightsAndMaps: 'enabled_scoped_insights_optional_map_and_lookup',
       },
       limits: {
         maxImageBytes: SERVER_CONFIG.maxImageBytes,
@@ -99,7 +123,7 @@ export async function createApp(): Promise<express.Express> {
     res.json(payload);
   });
 
-  app.post('/api/analyze', async (req, res) => {
+  app.post('/api/analyze', analyzeJsonParser, async (req, res) => {
     const requestId = createRequestId();
     const clientKey = extractClientKey(req);
 
@@ -182,7 +206,7 @@ export async function createApp(): Promise<express.Express> {
     }
 
     try {
-      const result = await runCivicOrchestrator(req.body, requestId);
+      const result = await runCivicOrchestrator(req.body, requestId, clientKey);
       console.info(
         `[NagarLens] requestId=${requestId} status=${result.report.status} issues=${result.report.issues.length} model=${result.model} ms=${Date.now() - startedAt}`,
       );
@@ -236,6 +260,144 @@ export async function createApp(): Promise<express.Express> {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
       }
+      slot.release();
+    }
+  });
+
+  // Checkpoint E: Optional, non-blocking read-only grounded official source lookup
+  app.post('/api/authority-lookup', lightweightJsonParser, async (req, res) => {
+    const requestId = createRequestId();
+    const clientKey = extractClientKey(req);
+    const startedAt = Date.now();
+
+    const rateCheck = authorityLookupRateLimiter.checkAndConsume(clientKey);
+    if (!rateCheck.allowed) {
+      if (rateCheck.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      }
+      res.status(429).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many official portal lookups in a short period. Please wait before retrying.',
+          retryable: true,
+          retryAfterSeconds: rateCheck.retryAfterSeconds,
+        },
+        requestId,
+        trace: [],
+      } satisfies ApiErrorResponse);
+      return;
+    }
+
+    const parsed = AuthorityLookupRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const first = parsed.error.issues[0];
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: first
+            ? `Invalid lookup field "${first.path.join('.') || 'body'}": ${first.message}`
+            : 'Please provide a locality or city name (at least 2 characters) to search.',
+          retryable: false,
+        },
+        requestId,
+        trace: [],
+      } satisfies ApiErrorResponse);
+      return;
+    }
+
+    const slot = authorityLookupConcurrencyGuard.acquire(clientKey);
+    if (!slot.acquired) {
+      res.status(429).json({
+        error: {
+          code: 'CONCURRENCY_LIMIT',
+          message:
+            slot.scope === 'client'
+              ? 'An official portal lookup is already in progress. Please wait for it to finish.'
+              : 'Official portal lookup capacity is temporarily busy. Please retry shortly.',
+          retryable: true,
+          retryAfterSeconds: 5,
+        },
+        requestId,
+        trace: [],
+      } satisfies ApiErrorResponse);
+      return;
+    }
+
+    const { category, suggestedDepartmentCategory, locality, coordinates } = parsed.data;
+    const cleanLocality = sanitizeUntrustedText(locality, 200);
+    const mapping = getGenericDepartmentMapping(category);
+    const deptHint =
+      sanitizeUntrustedText(suggestedDepartmentCategory, 200) || mapping.genericDepartment;
+
+    try {
+      const lookup = await runGroundedAuthorityLookup({
+        locality: cleanLocality,
+        genericDepartment: deptHint,
+        categoryLabel: CATEGORY_LABELS[category],
+        coordinates: coordinates ?? null,
+      });
+
+      const hasOfficialSource = lookup.sources.some((s) => s.isOfficialPublicDomain);
+      const verificationStatus: AuthorityLookupResponse['verificationStatus'] =
+        lookup.sources.length === 0
+          ? 'unverified_no_sources'
+          : hasOfficialSource
+            ? 'grounded_official_candidates'
+            : 'grounded_sources_unverified_jurisdiction';
+
+      const jurisdictionDisclaimer =
+        verificationStatus === 'grounded_official_candidates'
+          ? 'Public-domain candidate links were retrieved via Google Search. Confirm your exact municipal ward and jurisdiction directly on the official portal—NagarLens does not verify jurisdiction boundaries or submit complaints.'
+          : 'No official municipal domain was verified for this exact locality. Treat all links and generic categories as unverified guidance and check your local municipal corporation directly.';
+
+      const payload: AuthorityLookupResponse = {
+        requestId,
+        model: lookup.model,
+        durationMs: Date.now() - startedAt,
+        localityQueried: cleanLocality,
+        genericDepartment: mapping.genericDepartment,
+        verificationStatus,
+        summary: lookup.summary,
+        jurisdictionDisclaimer,
+        sources: lookup.sources,
+      };
+
+      console.info(
+        `[NagarLens] authority_lookup requestId=${requestId} status=${verificationStatus} sources=${lookup.sources.length} ms=${payload.durationMs}`,
+      );
+      res.json(payload);
+    } catch (err) {
+      const adapterErr =
+        err instanceof GeminiAdapterError
+          ? err
+          : new GeminiAdapterError(
+              'UPSTREAM_MODEL_ERROR',
+              'Optional official portal lookup is temporarily unavailable. Your report and generic department guidance remain ready to use.',
+              true,
+            );
+      const httpStatus =
+        adapterErr.code === 'UPSTREAM_TIMEOUT'
+          ? 504
+          : adapterErr.code === 'UPSTREAM_QUOTA'
+            ? 429
+            : 502;
+      const clientMessage =
+        adapterErr.code === 'UPSTREAM_QUOTA'
+          ? 'Live Google Search portal lookup is unavailable under the current Gemini API key quota. Your report and the generic department category guide above remain unaffected—verify your local municipal portal directly.'
+          : adapterErr.message;
+      console.warn(
+        `[NagarLens] authority_lookup requestId=${requestId} error=${adapterErr.code} ms=${Date.now() - startedAt}`,
+      );
+      res.status(httpStatus).json({
+        error: {
+          code: adapterErr.code,
+          message: clientMessage,
+          retryable: adapterErr.retryable,
+        },
+        requestId,
+        trace: [],
+      } satisfies ApiErrorResponse);
+    } finally {
       slot.release();
     }
   });

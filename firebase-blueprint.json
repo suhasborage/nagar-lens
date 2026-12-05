@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "SavedReport": {
+      "title": "Saved Civic Report",
+      "description": "Owner-scoped reviewed civic or accessibility analysis report persisted without raw photo or audio media.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authenticated report owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Server analysis reference identifier.",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "model": {
+          "type": "string",
+          "description": "Gemini model identifier used to produce the structured analysis.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "mode": {
+          "type": "string",
+          "description": "Intake analysis mode.",
+          "enum": ["civic_issue", "accessibility"]
+        },
+        "language": {
+          "type": "string",
+          "description": "Preferred complaint display language.",
+          "enum": ["en", "mr", "hi"]
+        },
+        "locality": {
+          "type": "string",
+          "description": "Optional manual locality or nearest landmark text.",
+          "maxLength": 200
+        },
+        "coordinates": {
+          "type": "object",
+          "description": "Optional explicit opt-in latitude/longitude object or null."
+        },
+        "status": {
+          "type": "string",
+          "description": "Finalized reviewable analysis status (needs_clarification is not persisted).",
+          "enum": ["issue_found", "no_issue", "insufficient_evidence"]
+        },
+        "statusSummary": {
+          "type": "string",
+          "description": "Plain-language summary of analysis findings.",
+          "minLength": 5,
+          "maxLength": 450
+        },
+        "observations": {
+          "type": "array",
+          "description": "Bounded list (1-8 items, max 300 chars each) of direct visual observations from the photo."
+        },
+        "userClaims": {
+          "type": "array",
+          "description": "Bounded list (0-6 items, max 300 chars each) of typed reporter claims."
+        },
+        "audioClaims": {
+          "type": "array",
+          "description": "Bounded list (0-6 items, max 300 chars each) of claims attributed to a voice note."
+        },
+        "audioSummary": {
+          "type": "string",
+          "description": "Optional short summary of voice note context or null.",
+          "maxLength": 350
+        },
+        "issues": {
+          "type": "array",
+          "description": "Bounded list (0-5 structured issue objects) documented for citizen review."
+        },
+        "nextSteps": {
+          "type": "array",
+          "description": "Bounded list (0-6 items, max 260 chars each) of citizen next steps."
+        },
+        "complaintTranslations": {
+          "type": "object",
+          "description": "Editable complaint drafts keyed strictly by en, mr, and hi (max 2500 chars each)."
+        },
+        "localStatus": {
+          "type": "string",
+          "description": "User's private local tracking label (never implies government receipt).",
+          "enum": ["draft", "reviewed", "shared", "resolved_by_user"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded on document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every permitted write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "requestId",
+        "model",
+        "mode",
+        "language",
+        "locality",
+        "coordinates",
+        "status",
+        "statusSummary",
+        "observations",
+        "userClaims",
+        "audioClaims",
+        "audioSummary",
+        "issues",
+        "nextSteps",
+        "complaintTranslations",
+        "localStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/reports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/SavedReport"
+      },
+      "description": "Private, owner-scoped collection of citizen-reviewed NagarLens reports (text and structured metadata only; raw photos and audio are never persisted)."
+    }
+  }
+}

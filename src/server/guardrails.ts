@@ -288,49 +288,64 @@ export function computeImageHash(base64Clean: string): string {
 
 interface SessionRecord {
   createdAt: number;
+  clientKey: string;
   awaitingClarification: boolean;
   clarificationUsed: boolean;
   imageHash: string;
   mode: AnalysisMode;
+  questionAsked: string | null;
 }
 
 export class ClarificationSessionStore {
   private readonly sessions = new Map<string, SessionRecord>();
 
-  register(sessionId: string, mode: AnalysisMode, imageHash: string): void {
+  register(sessionId: string, mode: AnalysisMode, imageHash: string, clientKey: string): void {
     this.prune();
     this.sessions.set(sessionId, {
       createdAt: Date.now(),
+      clientKey,
       awaitingClarification: false,
       clarificationUsed: false,
       imageHash,
       mode,
+      questionAsked: null,
     });
   }
 
-  markAwaitingClarification(sessionId: string): void {
+  markAwaitingClarification(sessionId: string, questionAsked: string): void {
     const record = this.sessions.get(sessionId);
     if (record) {
       record.awaitingClarification = true;
+      record.questionAsked = questionAsked;
     }
   }
 
   consumeClarification(
     sessionId: string,
     imageHash: string,
-  ): { allowed: boolean; reason?: string } {
+    clientKey: string,
+  ): { allowed: boolean; reason?: string; authoritativeQuestion?: string } {
     this.prune();
     const record = this.sessions.get(sessionId);
     if (!record) {
-      // Allow single bounded turn if instance recycled mid-session, then immediately lock sessionId
+      // Allow at most one bounded turn if Cloud Run recycled an instance mid-session,
+      // then immediately lock the sessionId against reuse.
       this.sessions.set(sessionId, {
         createdAt: Date.now(),
+        clientKey,
         awaitingClarification: false,
         clarificationUsed: true,
         imageHash,
         mode: 'civic_issue',
+        questionAsked: null,
       });
       return { allowed: true };
+    }
+    if (record.clientKey !== clientKey) {
+      return {
+        allowed: false,
+        reason: 'This clarification session belongs to a different client session.',
+      };
     }
     if (record.clarificationUsed) {
       return {
@@ -352,7 +367,10 @@ export class ClarificationSessionStore {
     }
     record.awaitingClarification = false;
     record.clarificationUsed = true;
-    return { allowed: true };
+    return {
+      allowed: true,
+      authoritativeQuestion: record.questionAsked ?? undefined,
+    };
   }
 
   private prune(): void {

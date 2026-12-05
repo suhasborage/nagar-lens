@@ -1,6 +1,6 @@
 {
   "name": "NagarLens",
-  "description": "Multimodal civic intelligence and accessibility reporting assistant with structured visual analysis and multilingual complaint drafting.",
+  "description": "See Better. Build Better Cities. Agentic Multimodal Civic Intelligence Platform — One photograph. One voice. A better community.",
   "requestFramePermissions": ["geolocation", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

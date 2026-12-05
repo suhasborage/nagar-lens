@@ -2,6 +2,8 @@ import type {
   AnalyzeRequest,
   AnalyzeResponse,
   ApiErrorResponse,
+  AuthorityLookupRequest,
+  AuthorityLookupResponse,
   HealthResponse,
 } from '../shared/types.ts';
 
@@ -233,4 +235,64 @@ export async function analyzeCivicEvidence(
       retryable: true,
     });
   }
+}
+
+export async function lookupOfficialAuthority(
+  payload: AuthorityLookupRequest,
+  signal?: AbortSignal,
+): Promise<AuthorityLookupResponse> {
+  let response: Response;
+  try {
+    response = await fetch('/api/authority-lookup', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ClientApiError({
+        code: 'ABORTED',
+        message: 'Official portal lookup was cancelled.',
+        retryable: true,
+      });
+    }
+    throw new ClientApiError({
+      code: 'NETWORK_ERROR',
+      message:
+        'Could not reach the portal lookup service. Your report and generic department category remain unaffected.',
+      retryable: true,
+    });
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ClientApiError({
+      code: 'INTERNAL_ERROR',
+      message: `Official portal lookup returned an unexpected response (HTTP ${response.status}).`,
+      retryable: response.status >= 500,
+    });
+  }
+
+  if (!response.ok) {
+    const errPayload = body as Partial<ApiErrorResponse>;
+    throw new ClientApiError({
+      code: errPayload.error?.code ?? 'INTERNAL_ERROR',
+      message:
+        errPayload.error?.message ??
+        'Optional portal lookup could not be completed. Use the generic department category above.',
+      retryable: errPayload.error?.retryable ?? response.status >= 500,
+      retryAfterSeconds: errPayload.error?.retryAfterSeconds,
+      requestId: errPayload.requestId,
+      trace: [],
+    });
+  }
+
+  return body as AuthorityLookupResponse;
 }

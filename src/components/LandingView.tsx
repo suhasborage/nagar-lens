@@ -24,22 +24,32 @@ export function LandingView({
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-14 space-y-14">
       {/* Asymmetric Editorial Hero Split */}
       <section aria-labelledby="hero-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-        <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-          <p className="text-xs font-medium tracking-wide text-slate-600">
-            Civic evidence review · English, मराठी &amp; हिन्दी · Guest access enabled
-          </p>
+        <div className="lg:col-span-6 flex flex-col justify-center space-y-5">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold tracking-wide text-[#2563EB]">
+              Agentic Multimodal Civic Intelligence Platform
+            </p>
+            <p className="text-xs text-slate-500">
+              English, मराठी &amp; हिन्दी · Guest access enabled
+            </p>
+          </div>
 
           <h1
             id="hero-heading"
-            className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-slate-900 leading-[1.14] text-balance"
+            className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-slate-900 leading-[1.12] text-balance"
           >
-            Document street and accessibility issues with clear, reviewable evidence.
+            See Better. Build Better Cities.
           </h1>
 
-          <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-            Upload a street or footpath photo to separate what is directly visible from what remains
-            uncertain, inspect potential mobility impacts, and prepare an editable civic draft in
-            English, Marathi, or Hindi. No login is required for guest analysis.
+          <p className="font-display text-base sm:text-lg font-semibold text-slate-800">
+            One photograph. One voice. A better community.
+          </p>
+
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
+            Capture a street or footpath photo with an optional voice note to separate what is
+            directly visible from what remains uncertain, check mobility impacts, and prepare an
+            editable civic draft in English, Marathi, or Hindi. No login is required for guest
+            analysis.
           </p>
 
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
@@ -169,9 +179,8 @@ export function LandingView({
                 My reports
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Revisit reviewed drafts from this session and export clean text files. Private
-                Google Sign-In and cloud history are scheduled for Checkpoint D—no public database is
-                used.
+                Revisit session drafts and export clean text files as a guest, or sign in with
+                Google to save reviewed report text to your private, owner-only history.
               </p>
             </div>
             <button
@@ -226,11 +235,12 @@ export function LandingView({
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-slate-900">Native voice &amp; planned integrations</dt>
+              <dt className="font-semibold text-slate-900">Voice notes, private history &amp; insights</dt>
               <dd className="text-slate-600 mt-1">
-                Short voice notes (up to 20s) run natively with photos in Gemini. Google Sign-In
-                &amp; Firestore history (Checkpoint D) and personal Insights / Maps lookup
-                (Checkpoint E) remain reserved slots{activeModel ? ` · Active model: ${activeModel}` : ''}.
+                Short voice notes (up to 20s) run natively with photos in Gemini. Optional Google
+                Sign-In saves reviewed report text privately (never raw media) and unlocks personal
+                My Insights counts, an opt-in location map, and read-only official portal lookup
+                {activeModel ? ` · Active model: ${activeModel}` : ''}.
               </dd>
             </div>
           </dl>

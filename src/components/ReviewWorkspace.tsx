@@ -5,13 +5,17 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  CloudOff,
+  Cloud,
   Copy,
   Download,
   HelpCircle,
   Info,
+  Loader2,
+  Lock,
+  LogIn,
   MinusCircle,
   RotateCcw,
+  Save,
 } from 'lucide-react';
 import {
   CATEGORY_LABELS,
@@ -35,6 +39,7 @@ import {
   downloadTextFile,
 } from '../utils/reportExport.ts';
 import { AgentTracePanel } from './AgentTracePanel.tsx';
+import { AuthorityLookupPanel } from './AuthorityLookupPanel.tsx';
 
 interface ReviewWorkspaceProps {
   report: CivicAnalysisReport;
@@ -48,6 +53,18 @@ interface ReviewWorkspaceProps {
   trace: AgentTraceEvent[];
   requestId: string;
   model: string;
+  isSignedIn: boolean;
+  userEmail: string | null;
+  authBusy: boolean;
+  authError: string | null;
+  isSavedToCloud: boolean;
+  isCloudSaving: boolean;
+  hasUnsavedCloudDraftEdits: boolean;
+  isLockedResolved: boolean;
+  cloudError: string | null;
+  onSignInToSave: () => void;
+  onSaveToCloud: () => void;
+  onSaveCloudDraftEdits: () => void;
   onStartNew: () => void;
   onBackToMyReports?: () => void;
   onAnnounce: (msg: string) => void;
@@ -99,6 +116,18 @@ export function ReviewWorkspace({
   trace,
   requestId,
   model,
+  isSignedIn,
+  userEmail,
+  authBusy,
+  authError,
+  isSavedToCloud,
+  isCloudSaving,
+  hasUnsavedCloudDraftEdits,
+  isLockedResolved,
+  cloudError,
+  onSignInToSave,
+  onSaveToCloud,
+  onSaveCloudDraftEdits,
   onStartNew,
   onBackToMyReports,
   onAnnounce,
@@ -290,7 +319,7 @@ export function ReviewWorkspace({
                 />
               </div>
               <p className="text-[11px] text-slate-500 mt-2">
-                Session preview only — raw photo is not stored on the server.
+                Session preview only — raw photo is not stored on the server or in cloud history.
               </p>
             </div>
           ) : null}
@@ -379,6 +408,19 @@ export function ReviewWorkspace({
         </section>
       ) : null}
 
+      {/* Generic Department Category Mapping & Optional Non-Blocking Official Portal Lookup */}
+      {report.status === 'issue_found' && report.issues.length > 0 ? (
+        <AuthorityLookupPanel
+          key={requestId}
+          primaryCategory={report.issues[0].category}
+          suggestedDepartmentCategory={report.issues[0].suggested_department_category}
+          initialLocality={locality}
+          coordinates={coordinates}
+          language={language}
+          onAnnounce={onAnnounce}
+        />
+      ) : null}
+
       {/* Explicit non-complaint notice for no_issue / insufficient_evidence */}
       {report.status !== 'issue_found' ? (
         <section
@@ -428,8 +470,9 @@ export function ReviewWorkspace({
                 {copy.complaintSectionTitle}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Review and edit freely before copying or downloading. Edits are preserved when
-                switching languages.
+                {isLockedResolved
+                  ? 'This saved report is marked resolved locally (locked from edits). Copy and .txt download remain available.'
+                  : 'Review and edit freely before copying, downloading, or saving. Edits are preserved when switching languages.'}
               </p>
             </div>
 
@@ -445,12 +488,14 @@ export function ReviewWorkspace({
                 return (
                   <button
                     key={code}
+                    id={`complaint-lang-tab-${code}`}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-controls="complaint-draft-panel"
                     lang={meta.htmlLang}
                     onClick={() => onLanguageChange(code)}
-                    className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-white text-blue-800 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -463,19 +508,29 @@ export function ReviewWorkspace({
             </div>
           </div>
 
-          <label htmlFor="editable-complaint-textarea" className="sr-only">
-            Editable complaint text in {langMeta.englishLabel}
-          </label>
-          <textarea
-            id="editable-complaint-textarea"
-            lang={langMeta.htmlLang}
-            rows={8}
-            value={currentDraft}
-            onChange={(e) => onEditComplaint(language, e.target.value)}
-            className={`w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm sm:text-[15px] text-slate-900 focus:border-blue-800 focus:outline-none ${
-              langMeta.isDevanagari ? 'devanagari-readable' : 'leading-relaxed'
-            }`}
-          />
+          <div
+            id="complaint-draft-panel"
+            role="tabpanel"
+            aria-labelledby={`complaint-lang-tab-${language}`}
+          >
+            <label htmlFor="editable-complaint-textarea" className="sr-only">
+              Editable complaint text in {langMeta.englishLabel}
+            </label>
+            <textarea
+              id="editable-complaint-textarea"
+              lang={langMeta.htmlLang}
+              rows={8}
+              maxLength={2500}
+              readOnly={isLockedResolved}
+              value={currentDraft}
+              onChange={(e) => onEditComplaint(language, e.target.value)}
+              className={`w-full rounded-xl border px-4 py-3 text-sm sm:text-[15px] focus:outline-none ${
+                isLockedResolved
+                  ? 'border-slate-200 bg-slate-50 text-slate-600 cursor-not-allowed'
+                  : 'border-slate-300 bg-white text-slate-900 focus:border-blue-800'
+              } ${langMeta.isDevanagari ? 'devanagari-readable' : 'leading-relaxed'}`}
+            />
+          </div>
 
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-3">
@@ -502,15 +557,104 @@ export function ReviewWorkspace({
               </button>
             </div>
 
-            <div className="inline-flex items-center gap-2 text-xs text-slate-600">
-              <CloudOff className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-              <span>
-                Cloud save via Google Sign-In arrives in Checkpoint D (kept in this session only).
-              </span>
-            </div>
+            {isSavedToCloud && hasUnsavedCloudDraftEdits && !isLockedResolved ? (
+              <button
+                type="button"
+                disabled={isCloudSaving}
+                onClick={onSaveCloudDraftEdits}
+                className="min-h-[44px] px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                {isCloudSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{isCloudSaving ? 'Saving edits…' : 'Save draft changes'}</span>
+              </button>
+            ) : null}
           </div>
         </section>
       ) : null}
+
+      {/* Owner-Only Cloud Save Panel (Explicit Human Review Gate) */}
+      <section
+        aria-labelledby="cloud-save-heading"
+        className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            {isLockedResolved ? (
+              <Lock className="w-5 h-5 text-slate-600 shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <Cloud className="w-5 h-5 text-blue-800 shrink-0 mt-0.5" aria-hidden="true" />
+            )}
+            <div className="space-y-1">
+              <h2
+                id="cloud-save-heading"
+                className="font-display text-base font-semibold text-slate-900"
+              >
+                {isSavedToCloud
+                  ? 'Saved in your private account'
+                  : 'Save reviewed report to your private history'}
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                {isSavedToCloud
+                  ? `Stored privately for ${userEmail ?? 'your Google account'} in Cloud Firestore. Only structured text and edits are saved—raw photos and voice notes are never stored, and no government submission has occurred.`
+                  : 'Only you can read, update, or delete your saved reports. Raw photos and voice notes are never saved to cloud storage—only reviewed text and metadata.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {isSavedToCloud ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isLockedResolved ? 'Saved · resolved (locked)' : 'Saved to My Reports'}</span>
+              </span>
+            ) : isSignedIn ? (
+              <button
+                type="button"
+                disabled={isCloudSaving}
+                onClick={onSaveToCloud}
+                className="min-h-[44px] px-5 py-2.5 bg-blue-800 hover:bg-blue-900 disabled:opacity-60 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                {isCloudSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{isCloudSaving ? 'Saving…' : 'Approve & save report'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={authBusy || isCloudSaving}
+                onClick={onSignInToSave}
+                className="min-h-[44px] px-5 py-2.5 bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 border border-slate-300 text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                {authBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LogIn className="w-4 h-4 text-blue-800" aria-hidden="true" />
+                )}
+                <span>{authBusy ? 'Signing in…' : 'Sign in with Google to save'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {authError ? (
+          <p role="alert" className="text-xs text-red-700 pt-1">
+            {authError}
+          </p>
+        ) : null}
+
+        {cloudError ? (
+          <p role="alert" className="text-xs text-red-700 pt-1">
+            {cloudError}
+          </p>
+        ) : null}
+      </section>
 
       {/* Recommended Next Steps */}
       {report.next_steps.length > 0 ? (
@@ -530,7 +674,9 @@ export function ReviewWorkspace({
       ) : null}
 
       {/* Real Server Agent Activity Trace */}
-      <AgentTracePanel trace={trace} requestId={requestId} defaultOpen={false} />
+      {trace.length > 0 ? (
+        <AgentTracePanel trace={trace} requestId={requestId} defaultOpen={false} />
+      ) : null}
     </div>
   );
 }

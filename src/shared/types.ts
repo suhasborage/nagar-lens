@@ -108,7 +108,10 @@ export const CoordinatesSchema = z.object({
 export type Coordinates = z.infer<typeof CoordinatesSchema>;
 
 export const ClarificationInputSchema = z.object({
-  sessionId: z.string().trim().min(8).max(80),
+  sessionId: z
+    .string()
+    .trim()
+    .regex(/^nls_[a-f0-9]{24}$/, 'Invalid clarification session ID format.'),
   questionAsked: z.string().trim().min(3).max(300),
   userAnswer: z.string().trim().max(600),
   proceedWithUncertainty: z.boolean(),
@@ -193,6 +196,39 @@ export interface SessionReportEntry {
   model: string;
   requestId: string;
   localStatus: 'draft' | 'reviewed' | 'shared' | 'resolved_by_user';
+  storageSource?: 'session' | 'cloud';
+  cloudSavedAtIso?: string | null;
+}
+
+export const AuthorityLookupRequestSchema = z.object({
+  category: z.enum(ISSUE_CATEGORIES),
+  suggestedDepartmentCategory: z.string().trim().max(200).optional().default(''),
+  locality: z.string().trim().min(2).max(200),
+  coordinates: CoordinatesSchema.nullable().optional().default(null),
+  language: z.enum(REPORT_LANGUAGES).optional().default('en'),
+});
+export type AuthorityLookupRequest = z.infer<typeof AuthorityLookupRequestSchema>;
+
+export interface GroundedAuthoritySource {
+  title: string;
+  url: string;
+  hostname: string;
+  isOfficialPublicDomain: boolean;
+}
+
+export interface AuthorityLookupResponse {
+  requestId: string;
+  model: string;
+  durationMs: number;
+  localityQueried: string;
+  genericDepartment: string;
+  verificationStatus:
+    | 'grounded_official_candidates'
+    | 'grounded_sources_unverified_jurisdiction'
+    | 'unverified_no_sources';
+  summary: string;
+  jurisdictionDisclaimer: string;
+  sources: GroundedAuthoritySource[];
 }
 
 export interface HealthResponse {
@@ -205,8 +241,8 @@ export interface HealthResponse {
     structuredValidation: boolean;
     clarificationTurnLimit: number;
     schemaRepairLimit: number;
-    authAndFirestore: 'planned_checkpoint_d';
-    insightsAndMaps: 'planned_checkpoint_e';
+    authAndFirestore: 'enabled_client_sdk_owner_rules';
+    insightsAndMaps: 'enabled_scoped_insights_optional_map_and_lookup';
   };
   limits: {
     maxImageBytes: number;

@@ -14,7 +14,8 @@ export function buildExportText(params: {
   const langInfo = LANGUAGE_META[language];
 
   const lines: string[] = [
-    'NAGARLENS — CITIZEN REVIEW DRAFT',
+    'NAGARLENS — See Better. Build Better Cities.',
+    'Agentic Multimodal Civic Intelligence Platform (Citizen Review Draft)',
     copy.notSubmittedBanner,
     `Language: ${langInfo.englishLabel} (${langInfo.nativeLabel})`,
     `Reference ID (local/session only): ${requestId}`,

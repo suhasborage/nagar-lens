@@ -150,6 +150,7 @@ function validateReportPayload(
 export async function runCivicOrchestrator(
   rawBody: unknown,
   requestId: string,
+  clientKey: string,
 ): Promise<AnalyzeResponse> {
   const trace: AgentTraceEvent[] = [];
   let stepCounter = 1;
@@ -255,7 +256,7 @@ export async function runCivicOrchestrator(
   let clarificationUsed = false;
 
   if (sanitizedClarification) {
-    const gate = clarificationStore.consumeClarification(sessionId, imageHash);
+    const gate = clarificationStore.consumeClarification(sessionId, imageHash, clientKey);
     if (!gate.allowed) {
       trace.push(
         makeTraceEvent(requestId, stepCounter++, {
@@ -275,9 +276,12 @@ export async function runCivicOrchestrator(
         trace,
       });
     }
+    if (gate.authoritativeQuestion) {
+      sanitizedClarification.questionAsked = gate.authoritativeQuestion;
+    }
     clarificationUsed = true;
   } else {
-    clarificationStore.register(sessionId, req.mode, imageHash);
+    clarificationStore.register(sessionId, req.mode, imageHash, clientKey);
   }
 
   const kb = Math.max(1, Math.round(decodedImage.byteLength / 1024));
@@ -490,7 +494,7 @@ export async function runCivicOrchestrator(
     }
   }
 
-  // Stage 4: Optional read-only authority lookup slot (explicitly skipped in R0)
+  // Stage 4: Optional read-only authority lookup runs strictly on-demand via POST /api/authority-lookup
   trace.push(
     makeTraceEvent(requestId, stepCounter++, {
       stage: 'authority_discovery_slot',
@@ -499,12 +503,12 @@ export async function runCivicOrchestrator(
       durationMs: 0,
       executionType: 'slot_reserved',
       summary:
-        'Read-only authority lookup tool is reserved for Checkpoint E and was not called; generic department categories are shown without verified local jurisdiction.',
+        'Not run automatically during evidence analysis; optional read-only official source lookup is available on-demand in the review workspace via POST /api/authority-lookup.',
     }),
   );
 
-  if (validatedReport.status === 'needs_clarification') {
-    clarificationStore.markAwaitingClarification(sessionId);
+  if (validatedReport.status === 'needs_clarification' && validatedReport.clarification_question) {
+    clarificationStore.markAwaitingClarification(sessionId, validatedReport.clarification_question);
   }
 
   // Stage 5: Human review / clarification gate
