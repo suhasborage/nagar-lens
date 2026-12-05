@@ -1,0 +1,6 @@
+{
+  "name": "NagarLens",
+  "description": "Multimodal civic intelligence and accessibility reporting assistant with structured visual analysis and multilingual complaint drafting.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
